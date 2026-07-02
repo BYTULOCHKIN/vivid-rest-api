@@ -59,6 +59,111 @@
     --button-font-size-big: 1rem;
     --button-font-size-medium: 0.875rem;
     --button-font-size-small: 0.8125rem;
+
+    /* Docs theme */
+    color-scheme: light;
+
+    --docs-bg: #f6f7fb;
+    --docs-panel: #f9fbff;
+    --docs-surface: #ffffff;
+    --docs-surface-muted: #f8fafc;
+    --docs-surface-hover: #f2f5fa;
+    --docs-surface-active: #eef4ff;
+    --docs-text: #172033;
+    --docs-text-strong: #111827;
+    --docs-text-muted: #64708a;
+    --docs-text-soft: #7b869b;
+    --docs-border: #dde3ee;
+    --docs-border-muted: #e6ebf4;
+    --docs-border-strong: #cfd7e6;
+    --docs-border-active: #b7c7e6;
+    --docs-brand-bg: #162033;
+    --docs-brand-text: #ffffff;
+    --docs-code-bg: #111827;
+    --docs-code-text: #e5edf8;
+    --docs-focus: #2764d8;
+    --docs-focus-shadow: rgb(39 100 216 / 0.14);
+    --docs-danger-bg: #fff5f6;
+    --docs-danger-border: #f0c9cf;
+    --docs-danger-text: #a5283a;
+    --docs-topbar-bg: rgb(255 255 255 / 0.96);
+    --docs-method-get: #1f6bff;
+    --docs-method-post: #168256;
+    --docs-method-put: #9d5b00;
+    --docs-method-patch: #7b50d6;
+    --docs-method-delete: #cc3349;
+    --docs-syntax-key: #82d4ff;
+    --docs-syntax-string: #ffbd8a;
+    --docs-syntax-number: #b7e58f;
+    --docs-syntax-boolean: #d9b3ff;
+    --docs-syntax-null: #9aa7bd;
+    --docs-syntax-keyword: #d9b3ff;
+    --docs-syntax-method: #78d5b8;
+    --docs-syntax-comment: #7ea17a;
+    --docs-syntax-operator: #d8e0ef;
+    --docs-syntax-punctuation: #8ea0bb;
+    --docs-syntax-flag: #ffd76d;
+    --docs-status-neutral-bg: #edf2f7;
+    --docs-status-neutral-border: #d7e0eb;
+    --docs-status-neutral-text: #526074;
+    --docs-status-success-bg: #eaf8f0;
+    --docs-status-success-border: #bde9cf;
+    --docs-status-success-text: #11623e;
+    --docs-status-warning-bg: #fff5df;
+    --docs-status-warning-border: #efd48e;
+    --docs-status-warning-text: #7a5200;
+    --docs-status-error-bg: #fff0f2;
+    --docs-status-error-border: #f2b9c2;
+    --docs-status-error-text: #a5283a;
+}
+
+:root[data-theme="dark"] {
+    color-scheme: dark;
+
+    --docs-bg: var(--color-dark-900);
+    --docs-panel: #0d0f14;
+    --docs-surface: var(--color-dark-600);
+    --docs-surface-muted: #181b22;
+    --docs-surface-hover: #1f2530;
+    --docs-surface-active: #10264b;
+    --docs-text: var(--color-text-primary);
+    --docs-text-strong: var(--color-white-500);
+    --docs-text-muted: #9aa3b8;
+    --docs-text-soft: var(--color-text-secondary);
+    --docs-border: var(--color-border);
+    --docs-border-muted: #242936;
+    --docs-border-strong: #303746;
+    --docs-border-active: var(--color-primary);
+    --docs-brand-bg: var(--color-primary);
+    --docs-brand-text: var(--color-white-100);
+    --docs-code-bg: #05070d;
+    --docs-code-text: #dce6f7;
+    --docs-focus: var(--color-primary);
+    --docs-focus-shadow: rgb(28 105 212 / 0.28);
+    --docs-danger-bg: #2a1015;
+    --docs-danger-border: #6f1d2b;
+    --docs-danger-text: #ff8896;
+    --docs-topbar-bg: rgb(10 10 10 / 0.94);
+    --docs-method-get: #71a4ff;
+    --docs-method-post: #4ed69a;
+    --docs-method-put: #f0b55b;
+    --docs-method-patch: #b49cff;
+    --docs-method-delete: #ff7f91;
+    --docs-status-neutral-bg: #1a202b;
+    --docs-status-neutral-border: #303746;
+    --docs-status-neutral-text: #aeb8ca;
+    --docs-status-success-bg: #092019;
+    --docs-status-success-border: #1e6e4b;
+    --docs-status-success-text: #80e1ae;
+    --docs-status-warning-bg: #271d05;
+    --docs-status-warning-border: #80610e;
+    --docs-status-warning-text: #f6ce68;
+    --docs-status-error-bg: #2a1015;
+    --docs-status-error-border: #7e2434;
+    --docs-status-error-text: #ff8fa0;
+    --scrollbar-track-color: #0f1117;
+    --scrollbar-thumb-color: #303746;
+    --scrollbar-thumb-color-hover: #465064;
 }
 
 ::selection {

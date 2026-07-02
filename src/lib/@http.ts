@@ -15,8 +15,10 @@ export interface OptionsWithTypedBody<TBody extends BodyInit | null | undefined>
 // NOTE: Should be used like `HTTPError<BaseErrorData>`
 export type BaseErrorData<TData = unknown> = { message: string } & TData;
 
+const apiUrl = import.meta.env.VITE_API_URL || undefined;
+
 export const http = ky.create({
-    prefixUrl: import.meta.env.VITE_API_URL,
+    prefixUrl: apiUrl,
     timeout: false,
     retry: 0,
 });

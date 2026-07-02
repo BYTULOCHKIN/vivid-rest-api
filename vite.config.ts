@@ -25,7 +25,7 @@ export default defineConfig(({ mode }) => {
                 },
             }),
             svgUse(),
-            eslint({ exclude: ['/virtual:/', 'node_modules/**'] }),
+            eslint({ dev: false, exclude: ['/virtual:/', 'node_modules/**'] }),
             visualizer({
                 filename: './tmp/bundle-visualizer.html',
                 gzipSize: true,
@@ -67,10 +67,10 @@ export default defineConfig(({ mode }) => {
         },
         // Extra free PORTS if you need them (9199, 9889, 9521, 9836, 9713, 9407, 9491)
         server: {
-            port: 9777,
+            port: 3006,
         },
         preview: {
-            port: 9111,
+            port: 3006,
         },
     };
 });
