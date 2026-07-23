@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from '@tanstack/react-router';
 import { API_DEFINITIONS, API_PRODUCTS } from './constants';
 import s from './style.module.css';
 
@@ -11,11 +12,6 @@ const THEME_OPTIONS: { id: ThemeMode; label: string }[] = [
 ];
 
 const THEME_STORAGE_KEY = 'vivid-docs-theme';
-const APP_BASE_PATH = import.meta.env.BASE_URL.replace(/\/$/, '');
-
-const getAppHref = (path: string) => {
-    return `${APP_BASE_PATH}${path}`;
-};
 
 const isThemeMode = (value: string | null): value is ThemeMode => {
     return value === 'light' || value === 'dark' || value === 'system';
@@ -148,16 +144,17 @@ const ApiCatalog: React.FC = () => {
                                 <div className={s.catalogApiList}>
                                     {apiDefinitions.map((api) => {
                                         return (
-                                            <a
+                                            <Link
                                                 key={api.id}
                                                 className={s.catalogApiCard}
-                                                href={getAppHref(`/api/${api.id}`)}
+                                                to="/api/$apiId"
+                                                params={{ apiId: api.id }}
                                             >
                                                 <span>{api.branch}</span>
                                                 <strong>{api.title}</strong>
                                                 <p>{api.description}</p>
                                                 <code>{api.fileName}</code>
-                                            </a>
+                                            </Link>
                                         );
                                     })}
                                 </div>
