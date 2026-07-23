@@ -29,7 +29,7 @@ const Home: React.FC = () => {
                 </code>
 
                 <motion.img
-                    src="/logos/BMW-logo.png"
+                    src={`${import.meta.env.BASE_URL}logos/BMW-logo.png`}
                     alt="BMW"
                     className={s.logo}
                     initial={{ opacity: 0, scale: 0.7, rotate: -20 }}
