@@ -1,4 +1,5 @@
 import clsx from 'clsx';
+import { motion } from 'framer-motion';
 import Typography from '@/components/Typography/Typography';
 import { ARCH, STACK } from './constants';
 import Counter from './components/Counter';
@@ -27,7 +28,17 @@ const Home: React.FC = () => {
                     gh repo create my-project --template ruslan-krasiuk/rkr-template --clone
                 </code>
 
-                <img src="/logos/BMW-logo.png" alt="BMW" className={s.logo} draggable={false} />
+                <motion.img
+                    src={`${import.meta.env.BASE_URL}logos/BMW-logo.png`}
+                    alt="BMW"
+                    className={s.logo}
+                    initial={{ opacity: 0, scale: 0.7, rotate: -20 }}
+                    animate={{ opacity: 1, scale: 1, rotate: 0 }}
+                    transition={{ duration: 0.8, ease: [0.16, 1, 0.3, 1] }}
+                    whileHover={{ scale: 1.08 }}
+                    whileTap={{ scale: 0.95 }}
+                    draggable={false}
+                />
                 <h1 className={s.title}>BMW Performance</h1>
             </div>
 
