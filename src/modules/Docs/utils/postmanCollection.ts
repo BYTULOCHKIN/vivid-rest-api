@@ -1,4 +1,4 @@
-import type { ApiEndpoint, ApiField, HttpMethod } from '../types';
+import type { ApiDefinition, ApiEndpoint, ApiField, HttpMethod } from '../types';
 import { DEFAULT_VIVID_API_BASE_URL, DEFAULT_VIVID_API_COLLECTION_NAME } from '../constants';
 
 export type ParsedApiCollection = {
@@ -19,10 +19,15 @@ type BodyData = {
 const RESOURCE_PARAM_NAMES = new Map([
     ['assets', 'assetId'],
     ['comments', 'commentId'],
+    ['containers', 'containerId'],
+    ['datasets', 'datasetId'],
+    ['files', 'fileId'],
     ['folders', 'folderId'],
+    ['jobs', 'jobId'],
     ['notifications', 'notificationId'],
     ['organizations', 'organizationId'],
     ['projects', 'projectId'],
+    ['renders', 'renderId'],
     ['tags', 'tagId'],
     ['tasks', 'taskId'],
     ['teams', 'teamId'],
@@ -80,6 +85,20 @@ const normalizeHttpMethod = (value: string): HttpMethod => {
     return HTTP_METHODS.has(method as HttpMethod) ? (method as HttpMethod) : 'GET';
 };
 
+const getParamKey = (record: UnknownRecord) => {
+    return getString(record, 'key') || getString(record, 'name');
+};
+
+const getParamValue = (record: UnknownRecord) => {
+    const value = record.value;
+
+    if (value === undefined || value === null) {
+        return '';
+    }
+
+    return String(value);
+};
+
 const safeIdPart = (value: string) => {
     return value
         .toLowerCase()
@@ -116,12 +135,18 @@ const isLikelyIdentifier = (segment: string) => {
     return /^[a-f0-9]{24}$/i.test(segment) || /^[a-f0-9]{40,}$/i.test(segment) || /^[0-9]{6,}$/.test(segment);
 };
 
+const isResourceIdentifierSegment = (segments: string[], index: number) => {
+    const previous = segments[index - 1];
+
+    return Boolean(previous && RESOURCE_PARAM_NAMES.has(previous) && /^[a-z0-9_-]+$/i.test(segments[index] ?? ''));
+};
+
 const normalizePath = (segments: string[]) => {
     const usedParams = new Map<string, number>();
     const params: ApiField[] = [];
 
     const normalized = segments.map((segment, index) => {
-        if (!isLikelyIdentifier(segment)) {
+        if (!isLikelyIdentifier(segment) && !isResourceIdentifierSegment(segments, index)) {
             return segment;
         }
 
@@ -287,7 +312,7 @@ const parseFormData = (items: unknown[]): BodyData => {
     const fields = items
         .filter(isRecord)
         .map((item) => {
-            const name = getString(item, 'key');
+            const name = getParamKey(item);
             const type = getString(item, 'type') === 'file' ? 'file' : inferScalarType(item.value);
 
             return {
@@ -329,7 +354,7 @@ const parseQueryParams = (query: unknown[]): ApiField[] => {
             continue;
         }
 
-        const name = getString(item, 'key');
+        const name = getParamKey(item);
 
         if (!name) {
             continue;
@@ -343,7 +368,7 @@ const parseQueryParams = (query: unknown[]): ApiField[] => {
             required: false,
             enabledByDefault: !disabled,
             description: getString(item, 'description') || `${toTitleCase(name.replace(/\[\]$/, ''))} query parameter.`,
-            example: disabled ? undefined : placeholderForKey(name, item.value),
+            example: disabled ? undefined : placeholderForKey(name, getParamValue(item)),
         };
 
         if (!current || next.enabledByDefault) {
@@ -362,21 +387,25 @@ const parseHeaders = (headers: unknown[]): ApiField[] => {
             continue;
         }
 
-        const name = getString(item, 'key');
+        const name = getParamKey(item);
 
         if (!name) {
+            continue;
+        }
+
+        if (getBoolean(item, 'disabled')) {
             continue;
         }
 
         params.set(name.toLowerCase(), {
             name,
             type: 'string',
-            required: !getBoolean(item, 'disabled'),
+            required: true,
             description:
                 name.toLowerCase() === 'authorization'
                     ? 'Bearer token used to authorize the request.'
                     : `${toTitleCase(name)} header.`,
-            example: sanitizeHeaderValue(name, getString(item, 'value')),
+            example: sanitizeHeaderValue(name, getParamValue(item)),
         });
     }
 
@@ -438,6 +467,134 @@ const parseBodyData = (bodyMode: string, body: UnknownRecord | null): BodyData =
         example: null,
         fields: [],
     };
+};
+
+const getInsomniaBodyMode = (body: UnknownRecord | null) => {
+    if (!body) {
+        return 'none';
+    }
+
+    const mimeType = getString(body, 'mimeType').toLowerCase();
+
+    if (mimeType.includes('multipart') || getArray(body, 'params').length > 0) {
+        return 'formdata';
+    }
+
+    if (getString(body, 'text')) {
+        return 'raw';
+    }
+
+    return 'none';
+};
+
+const parseInsomniaBodyData = (body: UnknownRecord | null): BodyData => {
+    const bodyMode = getInsomniaBodyMode(body);
+
+    if (bodyMode === 'raw') {
+        return parseRawBody(body ? getString(body, 'text') : '');
+    }
+
+    if (bodyMode === 'formdata') {
+        return parseFormData(body ? getArray(body, 'params') : []);
+    }
+
+    return {
+        example: null,
+        fields: [],
+    };
+};
+
+const getInsomniaEnvironmentData = (collection: UnknownRecord) => {
+    const environments = getRecord(collection, 'environments');
+    const data = environments ? getRecord(environments, 'data') : null;
+
+    return data ?? {};
+};
+
+const getFirstEnvironmentUrl = (environmentData: UnknownRecord) => {
+    const entry = Object.values(environmentData).find((value) => {
+        return typeof value === 'string' && /^https?:\/\//i.test(value);
+    });
+
+    return typeof entry === 'string' ? entry : '';
+};
+
+const resolveInsomniaVariable = (key: string, environmentData: UnknownRecord, fallbackBaseUrl: string) => {
+    const value = environmentData[key];
+
+    return typeof value === 'string' && value ? value : fallbackBaseUrl;
+};
+
+const resolveInsomniaUrl = (rawUrl: string, environmentData: UnknownRecord, fallbackBaseUrl: string) => {
+    return rawUrl
+        .replace(/\{\{\s*_\s*\[\s*['"]([^'"]+)['"]\s*\]\s*\}\}/g, (_match, key: string) => {
+            return resolveInsomniaVariable(key, environmentData, fallbackBaseUrl);
+        })
+        .replace(/\{\{\s*_\s*\.\s*([a-z0-9_-]+)\s*\}\}/gi, (_match, key: string) => {
+            return resolveInsomniaVariable(key, environmentData, fallbackBaseUrl);
+        })
+        .replace(/\{\{\s*([a-z0-9_-]+)\s*\}\}/gi, (_match, key: string) => {
+            return resolveInsomniaVariable(key, environmentData, fallbackBaseUrl);
+        });
+};
+
+const getPathFromUrlString = (rawUrl: string, fallbackBaseUrl: string) => {
+    if (!rawUrl) {
+        return '/';
+    }
+
+    try {
+        return new URL(rawUrl).pathname || '/';
+    } catch {
+        try {
+            return new URL(rawUrl, fallbackBaseUrl).pathname || '/';
+        } catch {
+            return rawUrl.replace(/^https?:\/\/[^/]+/i, '').split('?')[0] || '/';
+        }
+    }
+};
+
+const getInsomniaUrlSegments = (rawUrl: string, environmentData: UnknownRecord, fallbackBaseUrl: string) => {
+    const resolvedUrl = resolveInsomniaUrl(rawUrl, environmentData, fallbackBaseUrl);
+    const pathname = getPathFromUrlString(resolvedUrl, fallbackBaseUrl);
+
+    return pathname
+        .split('/')
+        .map((segment) => {
+            return segment.trim();
+        })
+        .filter(Boolean);
+};
+
+const parseRawQueryParams = (rawUrl: string, fallbackBaseUrl: string) => {
+    try {
+        return [...new URL(rawUrl, fallbackBaseUrl).searchParams.entries()].map(([name, value]) => {
+            return {
+                name,
+                type: inferScalarType(value),
+                required: false,
+                enabledByDefault: true,
+                description: `${toTitleCase(name.replace(/\[\]$/, ''))} query parameter.`,
+                example: placeholderForKey(name, value),
+            };
+        });
+    } catch {
+        return [];
+    }
+};
+
+const mergeQueryParams = (params: ApiField[]) => {
+    const fields = new Map<string, ApiField>();
+
+    for (const param of params) {
+        const current = fields.get(param.name);
+
+        if (!current || param.enabledByDefault) {
+            fields.set(param.name, param);
+        }
+    }
+
+    return [...fields.values()];
 };
 
 const successStatusFor = (method: HttpMethod) => {
@@ -534,6 +691,101 @@ const walkItems = (items: unknown[], groups: string[] = [], endpoints: ApiEndpoi
     return endpoints;
 };
 
+const getInsomniaItemDescription = (item: UnknownRecord) => {
+    const meta = getRecord(item, 'meta');
+
+    return meta ? getString(meta, 'description') : '';
+};
+
+const getInsomniaItemId = (item: UnknownRecord) => {
+    const meta = getRecord(item, 'meta');
+
+    return meta ? getString(meta, 'id') : '';
+};
+
+const walkInsomniaItems = (
+    items: unknown[],
+    collectionTitle: string,
+    environmentData: UnknownRecord,
+    fallbackBaseUrl: string,
+    groups: string[] = [],
+    endpoints: ApiEndpoint[] = []
+) => {
+    for (const item of items) {
+        if (!isRecord(item)) {
+            continue;
+        }
+
+        const methodValue = getString(item, 'method');
+        const rawUrl = getString(item, 'url');
+
+        if (methodValue && rawUrl) {
+            const method = normalizeHttpMethod(methodValue);
+            const resolvedUrl = resolveInsomniaUrl(rawUrl, environmentData, fallbackBaseUrl);
+            const segments = getInsomniaUrlSegments(rawUrl, environmentData, fallbackBaseUrl);
+            const { path: normalizedPath, params } = normalizePath(segments);
+            const body = getRecord(item, 'body');
+            const bodyMode = getInsomniaBodyMode(body);
+            const bodyData = parseInsomniaBodyData(body);
+            const headers = parseHeaders(getArray(item, 'headers'));
+            const rawQueryParams = parseRawQueryParams(resolvedUrl, fallbackBaseUrl);
+            const queryParams = mergeQueryParams([
+                ...parseQueryParams(getArray(item, 'parameters')),
+                ...rawQueryParams,
+            ]);
+            const collectionGroup = safeIdPart(collectionTitle) || 'general';
+            const group = groups[0] ?? collectionGroup;
+            const subgroup = groups.slice(1).join(' / ') || toTitleCase(group);
+            const name = getString(item, 'name') || `${method} ${normalizedPath}`;
+            const requestId = getInsomniaItemId(item);
+            const id = requestId
+                ? safeIdPart(requestId)
+                : `${safeIdPart(group)}-${safeIdPart(method)}-${safeIdPart(normalizedPath)}-${safeIdPart(name)}`;
+            const description =
+                getInsomniaItemDescription(item) ||
+                `${toTitleCase(name)} request from the ${collectionTitle} Insomnia collection.`;
+
+            endpoints.push({
+                id,
+                name,
+                title: toTitleCase(name),
+                group,
+                groupTitle: toTitleCase(group),
+                subgroup,
+                method,
+                path: normalizedPath,
+                rawPath: getPathFromUrlString(resolvedUrl, fallbackBaseUrl),
+                description,
+                authRequired: headers.some((header) => {
+                    return header.name.toLowerCase() === 'authorization';
+                }),
+                pathParams: params,
+                queryParams,
+                headers,
+                bodyMode,
+                bodyFields: bodyData.fields,
+                bodyExample: bodyData.example,
+                responses: createResponses(method, params.length > 0),
+            });
+        }
+
+        const childItems = getArray(item, 'children');
+
+        if (childItems.length > 0) {
+            walkInsomniaItems(
+                childItems,
+                collectionTitle,
+                environmentData,
+                fallbackBaseUrl,
+                [...groups, getString(item, 'name')],
+                endpoints
+            );
+        }
+    }
+
+    return endpoints;
+};
+
 const sortEndpoints = (endpoints: ApiEndpoint[]) => {
     return [...endpoints].sort((a, b) => {
         const groupCompare = a.group.localeCompare(b.group);
@@ -573,16 +825,17 @@ const getCollectionVariable = (collection: UnknownRecord, key: string) => {
     return isRecord(variable) ? getString(variable, 'value') : '';
 };
 
-export const parsePostmanCollection = (collection: unknown, sourceUrl: string): ParsedApiCollection => {
+const parsePostmanCollection = (collection: UnknownRecord, apiDefinition: ApiDefinition): ParsedApiCollection => {
+    const sourceUrl = apiDefinition.rawUrl;
     if (!isRecord(collection)) {
         throw new Error('Collection response is not a Postman collection object.');
     }
 
     const info = getRecord(collection, 'info');
     const collectionName = info
-        ? getString(info, 'name', DEFAULT_VIVID_API_COLLECTION_NAME)
-        : DEFAULT_VIVID_API_COLLECTION_NAME;
-    const baseUrl = normalizeBaseUrl(getCollectionVariable(collection, 'domain'));
+        ? getString(info, 'name', apiDefinition.title)
+        : apiDefinition.title || DEFAULT_VIVID_API_COLLECTION_NAME;
+    const baseUrl = normalizeBaseUrl(getCollectionVariable(collection, 'domain') || apiDefinition.defaultBaseUrl || '');
     const endpoints = sortEndpoints(walkItems(getArray(collection, 'item')));
 
     if (endpoints.length === 0) {
@@ -596,4 +849,45 @@ export const parsePostmanCollection = (collection: unknown, sourceUrl: string): 
         loadedAt: new Date().toISOString(),
         endpoints,
     };
+};
+
+const parseInsomniaCollection = (collection: UnknownRecord, apiDefinition: ApiDefinition): ParsedApiCollection => {
+    const collectionName = getString(collection, 'name', apiDefinition.title);
+    const environmentData = getInsomniaEnvironmentData(collection);
+    const baseUrl = normalizeBaseUrl(
+        apiDefinition.defaultBaseUrl || getFirstEnvironmentUrl(environmentData) || DEFAULT_VIVID_API_BASE_URL
+    );
+    const endpoints = sortEndpoints(
+        walkInsomniaItems(getArray(collection, 'collection'), collectionName, environmentData, baseUrl)
+    );
+
+    if (endpoints.length === 0) {
+        throw new Error('Collection did not contain any HTTP API requests.');
+    }
+
+    return {
+        sourceUrl: apiDefinition.rawUrl,
+        baseUrl,
+        collectionName,
+        loadedAt: new Date().toISOString(),
+        endpoints,
+    };
+};
+
+export const parseApiCollection = (collection: unknown, apiDefinition: ApiDefinition): ParsedApiCollection => {
+    if (!isRecord(collection)) {
+        throw new Error('Collection response is not a supported API collection object.');
+    }
+
+    const collectionType = getString(collection, 'type');
+
+    if (collectionType.startsWith('collection.insomnia.rest')) {
+        return parseInsomniaCollection(collection, apiDefinition);
+    }
+
+    if (getRecord(collection, 'info') && getArray(collection, 'item').length > 0) {
+        return parsePostmanCollection(collection, apiDefinition);
+    }
+
+    throw new Error('Collection format is not supported.');
 };

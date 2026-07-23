@@ -1,22 +1,37 @@
+import type { ApiDefinition } from '../types';
 import { useQuery } from '@tanstack/react-query';
-import { VIVID_API_SOURCE_URL } from '../constants';
-import { parsePostmanCollection } from '../utils/postmanCollection';
+import { parse as parseYaml } from 'yaml';
+import { parseApiCollection } from '../utils/postmanCollection';
 
 export const VIVID_API_COLLECTION_QUERY_KEY = ['vivid-api-collection'] as const;
 
-export const useVividApiCollection = () => {
+const parseCollectionDocument = (source: string, sourceUrl: string): unknown => {
+    try {
+        return JSON.parse(source);
+    } catch {
+        try {
+            return parseYaml(source);
+        } catch (error) {
+            const message = error instanceof Error ? error.message : 'Unknown parser error.';
+
+            throw new Error(`Failed to parse API collection from ${sourceUrl}: ${message}`);
+        }
+    }
+};
+
+export const useVividApiCollection = (apiDefinition: ApiDefinition) => {
     return useQuery({
-        queryKey: VIVID_API_COLLECTION_QUERY_KEY,
+        queryKey: [...VIVID_API_COLLECTION_QUERY_KEY, apiDefinition],
         async queryFn() {
-            const response = await fetch(VIVID_API_SOURCE_URL);
+            const response = await fetch(apiDefinition.rawUrl);
 
             if (!response.ok) {
                 throw new Error(`Failed to load API collection: ${response.status} ${response.statusText}`);
             }
 
-            const collection: unknown = await response.json();
+            const collection = parseCollectionDocument(await response.text(), apiDefinition.rawUrl);
 
-            return parsePostmanCollection(collection, VIVID_API_SOURCE_URL);
+            return parseApiCollection(collection, apiDefinition);
         },
         retry: 1,
         staleTime: 5 * 60 * 1000,

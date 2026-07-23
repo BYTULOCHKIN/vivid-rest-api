@@ -1,6 +1,6 @@
 import { createLazyFileRoute } from '@tanstack/react-router';
-import Docs from '@/modules/Docs';
+import ApiCatalog from '@/modules/Docs/ApiCatalog';
 
 export const Route = createLazyFileRoute('/')({
-    component: Docs,
+    component: ApiCatalog,
 });

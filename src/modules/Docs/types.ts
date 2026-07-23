@@ -1,5 +1,25 @@
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
+export type ApiProductId = 'ai-toolkit' | 'vivid-build' | 'vivid-manage';
+
+export type ApiProduct = {
+    id: ApiProductId;
+    title: string;
+    description: string;
+};
+
+export type ApiDefinition = {
+    id: string;
+    productId: ApiProductId;
+    title: string;
+    description: string;
+    branch: string;
+    fileName: string;
+    rawUrl: string;
+    sourceUrl: string;
+    defaultBaseUrl?: string;
+};
+
 export type ApiField = {
     name: string;
     type: string;

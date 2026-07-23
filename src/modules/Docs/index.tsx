@@ -1,4 +1,4 @@
-import type { ApiEndpoint, ApiField, ApiGroup, HttpMethod } from './types';
+import type { ApiDefinition, ApiEndpoint, ApiField, ApiGroup, HttpMethod } from './types';
 import { useEffect, useMemo, useState } from 'react';
 import bash from 'react-syntax-highlighter/dist/esm/languages/prism/bash';
 import javascript from 'react-syntax-highlighter/dist/esm/languages/prism/javascript';
@@ -8,7 +8,7 @@ import python from 'react-syntax-highlighter/dist/esm/languages/prism/python';
 import ruby from 'react-syntax-highlighter/dist/esm/languages/prism/ruby';
 import SyntaxHighlighter from 'react-syntax-highlighter/dist/esm/prism-light';
 import { Button } from '@/components/Button/Button';
-import { DEFAULT_VIVID_API_BASE_URL, DEFAULT_VIVID_API_COLLECTION_NAME, VIVID_API_SOURCE_URL } from './constants';
+import { DEFAULT_API_DEFINITION, DEFAULT_VIVID_API_BASE_URL } from './constants';
 import { useVividApiCollection } from './hooks/useVividApiCollection';
 import s from './style.module.css';
 
@@ -61,6 +61,10 @@ type CopyIconButtonProps = {
     onClick: () => void;
 };
 
+type DocsProps = {
+    apiDefinition?: ApiDefinition;
+};
+
 SyntaxHighlighter.registerLanguage('bash', bash);
 SyntaxHighlighter.registerLanguage('javascript', javascript);
 SyntaxHighlighter.registerLanguage('json', json);
@@ -92,7 +96,6 @@ const METHOD_DESCRIPTIONS: Record<HttpMethod, string> = {
     PUT: 'Replaces or updates a resource.',
 };
 
-const API_ORIGIN = DEFAULT_VIVID_API_BASE_URL;
 const HIGHLIGHT_LANGUAGE_MAP: Record<HighlightLanguage, string> = {
     json: 'json',
     node: 'javascript',
@@ -102,6 +105,7 @@ const HIGHLIGHT_LANGUAGE_MAP: Record<HighlightLanguage, string> = {
     shell: 'bash',
     text: 'text',
 };
+const API_CATALOG_HREF = import.meta.env.BASE_URL;
 
 const isThemeMode = (value: string | null): value is ThemeMode => {
     return value === 'light' || value === 'dark' || value === 'system';
@@ -248,7 +252,7 @@ const createDefaultEndpointRequestValues = (endpoint: ApiEndpoint): EndpointRequ
 const normalizeBaseUrl = (baseUrl: string) => {
     const trimmedBaseUrl = baseUrl.trim();
 
-    return trimmedBaseUrl.replace(/\/+$/, '') || API_ORIGIN;
+    return trimmedBaseUrl.replace(/\/+$/, '') || DEFAULT_VIVID_API_BASE_URL;
 };
 
 const resolvePath = (endpoint: ApiEndpoint, pathValues: Record<string, string>) => {
@@ -613,19 +617,20 @@ const EMPTY_REQUEST_VALUES: EndpointRequestValues = {
     bodyText: '',
 };
 
-const Docs: React.FC = () => {
+const Docs: React.FC<DocsProps> = ({ apiDefinition = DEFAULT_API_DEFINITION }) => {
+    const initialBaseUrl = apiDefinition.defaultBaseUrl ?? DEFAULT_VIVID_API_BASE_URL;
     const [search, setSearch] = useState('');
     const [selectedEndpointId, setSelectedEndpointId] = useState(getInitialEndpointId);
     const [language, setLanguage] = useState<CodeLanguage>('shell');
     const [themeMode, setThemeMode] = useState<ThemeMode>(getInitialThemeMode);
     const [copiedKey, setCopiedKey] = useState<string | null>(null);
-    const [baseUrl, setBaseUrl] = useState(API_ORIGIN);
+    const [baseUrl, setBaseUrl] = useState(initialBaseUrl);
     const [token, setToken] = useState('');
     const [endpointRequestValues, setEndpointRequestValues] = useState<Record<string, EndpointRequestValues>>({});
     const [runResult, setRunResult] = useState<RunResult | null>(null);
     const [isRunning, setIsRunning] = useState(false);
     const [isBaseUrlDirty, setIsBaseUrlDirty] = useState(false);
-    const collectionQuery = useVividApiCollection();
+    const collectionQuery = useVividApiCollection(apiDefinition);
     const apiCollection = collectionQuery.data;
     const endpoints = useMemo(() => {
         return apiCollection?.endpoints ?? [];
@@ -633,9 +638,9 @@ const Docs: React.FC = () => {
     const apiGroups = useMemo(() => {
         return createGroups(endpoints);
     }, [endpoints]);
-    const collectionName = apiCollection?.collectionName ?? DEFAULT_VIVID_API_COLLECTION_NAME;
+    const collectionName = apiCollection?.collectionName ?? apiDefinition.title;
     const collectionLoadedAt = apiCollection?.loadedAt ?? new Date().toISOString();
-    const collectionBaseUrl = apiCollection?.baseUrl ?? DEFAULT_VIVID_API_BASE_URL;
+    const collectionBaseUrl = apiCollection?.baseUrl ?? initialBaseUrl;
 
     const selectedEndpoint = useMemo<ApiEndpoint | null>(() => {
         return (
@@ -842,6 +847,16 @@ const Docs: React.FC = () => {
     }, [themeMode]);
 
     useEffect(() => {
+        setSearch('');
+        setSelectedEndpointId(getInitialEndpointId());
+        setCopiedKey(null);
+        setEndpointRequestValues({});
+        setRunResult(null);
+        setIsBaseUrlDirty(false);
+        setBaseUrl(apiDefinition.defaultBaseUrl ?? DEFAULT_VIVID_API_BASE_URL);
+    }, [apiDefinition.defaultBaseUrl, apiDefinition.id]);
+
+    useEffect(() => {
         if (!isBaseUrlDirty && apiCollection?.baseUrl) {
             setBaseUrl(apiCollection.baseUrl);
         }
@@ -881,8 +896,8 @@ const Docs: React.FC = () => {
     if (collectionQuery.isPending) {
         return (
             <StatusView
-                title="Loading API collection"
-                description="Fetching the latest Vivid Postman collection and preparing the endpoint reference."
+                title={`Loading ${apiDefinition.title}`}
+                description="Fetching the latest collection and preparing the endpoint reference."
             />
         );
     }
@@ -893,7 +908,7 @@ const Docs: React.FC = () => {
                 ? collectionQuery.error.message
                 : 'The API collection could not be loaded.';
 
-        return <StatusView title="API collection unavailable" description={description} />;
+        return <StatusView title={`${apiDefinition.title} unavailable`} description={description} />;
     }
 
     if (!selectedEndpoint) {
@@ -978,7 +993,10 @@ If this is a browser CORS error, use the generated cURL/Node sample from a serve
                             );
                         })}
                     </div>
-                    <a href={VIVID_API_SOURCE_URL} target="_blank" rel="noreferrer">
+                    <a href={API_CATALOG_HREF} aria-label="Open API catalog">
+                        API catalog
+                    </a>
+                    <a href={apiDefinition.sourceUrl} target="_blank" rel="noreferrer">
                         Source collection
                     </a>
                     <button
